@@ -62,7 +62,7 @@ class Core:
         for i,p in enumerate(plan):
             if p and p[0]=='fire' and p[5] and not(p[3] or p[1]['win'] or (una[s.tok[i].g] and not s.tok[i].w)): p[0]='stay'
         winner=[next((i for i,p in enumerate(plan) if p and p[0]=='fire' and p[1]['win'] and s.tok[i].g==g),None) for g in range(G)]
-        out,oe=s.out,s.oe;pv,pval,poe=s.pv,s.pval,s.poe;rx=[(0,0)]*G;undec=0;pulled=0;spawn=[];new=[]
+        out,oe=s.out,s.oe;am=av=ao=0;rx=[(0,0)]*G;undec=0;pulled=0;spawn=[];new=[]
         for i,(t,p) in enumerate(zip(s.tok,plan)):
             n=Tok();new.append(n)
             n.pfa,n.pf,n.pfv=t.pfa,t.pf,t.pfv            # indexé par adresse, survit au jeton
@@ -81,7 +81,7 @@ class Core:
                 if op and do and s.own[t.g]>>pin&1:
                     d=t.sr&1 if r['dir'] else t.sr>>15
                     v={LOW:0,HIGH:1,Z:out>>pin&1,DATA:d,ODDATA:0,TOGGLE:1^(s.out>>pin&1)}.get(op,0);o={Z:0,ODDATA:1-d}.get(op,1)
-                    pv|=1<<pin;pval=pval&~(1<<pin)|v<<pin;poe=poe&~(1<<pin)|o<<pin
+                    am|=1<<pin;av=av&~(1<<pin)|v<<pin;ao=ao&~(1<<pin)|o<<pin
             if (r['oa'] or r['ob'] or r['emit'] or r['pull']) and not ok: undec|=1<<t.g
             if r['emit'] and do: rx[t.g]=(1,t.sr>>8 if r['dir'] else t.sr&255)
             if r['smp']: n.sr=(t.sr>>1|lv<<15) if r['dir'] else (t.sr<<1&0xffff|lv)
@@ -98,7 +98,9 @@ class Core:
             if r['ld']: n.cnt=r['n']
             s.enter(n,t)
             if m==FORK: spawn.append((r['nt'],n.sr,n.cnt,t.g,r['wat']))
-        out,oe,pv=s.gate(pins,up,dn,out,oe,pv,pval,poe);s.pval,s.poe=s._pv
+        # les lois ne jugent que les fronts déjà en attente ; ceux demandés dans ce cycle attendent au moins un cycle
+        out,oe,pv=s.gate(pins,up,dn,out,oe,s.pv,s.pval,s.poe);pval,poe=s._pv
+        pv|=am;s.pval,s.poe=pval&~am|av,poe&~am|ao
         rs=next((g for g in range(G) if s.en>>g&1 and not anyt[g]),None)
         if rs is not None: spawn.append((s.entry[rs],0,0,rs,0))
         for sp in spawn:

@@ -29,7 +29,7 @@ Read `README.md` (status, commands) and `docs/ISA.md`. RTL matches the model on 
 The model is the reference. Change the model first, then the RTL, then run `lockstep.py`, `replay.py`, `mutants.py` and the proof.
 
 ## Next, in this order
-1. **Speed.** 16.0 ns of logic before wires; the target is 60 MHz, 40 MHz is acceptable. Look for the critical path from token decision, through consensus, to the laws and pads. Adding a register before `laws.v` is the first thing to try; update the model with it.
+1. **Speed.** Done before layout: 11.8 ns with plain abc, 8.4 ns with buffers and sizing (typical corner, no wires, see `README.md`). The target is 60 MHz, 40 MHz is acceptable. Only the layout can confirm it. Requests now wait one cycle in `pv` before the laws judge them; removing that cycle brings back 16.0 ns.
 2. **First layout early**, with SRAM macros (256x64 and 256x16) and a minimal top level, before adding features.
    Follow https://github.com/TinyTapeout/ttihp-cmos5l-sram-example for macro power.
 3. **Area.** 0.398 mm2 of cells, 35.6k cells. In order:

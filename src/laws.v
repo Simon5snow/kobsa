@@ -5,16 +5,18 @@ module laws #(parameter N=16) (
   input  wire clk, rst_n,
   input  wire we, input wire [3:0] wa, input wire wv, input wire [34:0] wd,       // wv : loi active
   input  wire [15:0] pins, up, dn, mine,
-  input  wire [15:0] want, wval, woe,                                             // fronts demandés
+  input  wire [15:0] want, wval, woe,                                             // fronts demandés : mis en attente, jugés au cycle suivant
   input  wire rl_we, input wire [3:0] rl_en, input wire [15:0] rl_in, rl_out, input wire [3:0] rl_lv, output reg rl_over,
   input  wire pin_we, input wire [15:0] pin_out, pin_oe,
-  output reg  [15:0] out, oe, pv, pval, poe, output reg [N-1:0] hit, viol);
+  output reg  [15:0] out, oe, pv, output reg [N-1:0] hit, viol);
   reg [34:0] L [0:N-1]; reg [N-1:0] on; reg [11:0] c [0:N-1];
+
+  reg [15:0] pval, poe;                                                            // valeurs des fronts en attente (pv)
 
   // --- relais : recopie jusqu'à 4 fils, dans l'ordre, un front à la fois
   reg [3:0] ren; reg [15:0] ri, ro_; reg [3:0] rq [0:15]; reg [3:0] rl, ro, ro_n; reg [4:0] n; reg pop, push; reg [15:0] w, v, o; reg [3:0] lv, df, rp; integer a;
   always @* begin
-    w=want; v=wval; o=woe; ro_n=ro; pop=1'b0; push=1'b0; lv=0; rp=0; df=rq[0]^ro;
+    w=pv; v=pval; o=poe; ro_n=ro; pop=1'b0; push=1'b0; lv=0; rp=0; df=rq[0]^ro;
     for (a=0;a<4;a=a+1) begin lv[a]=ren[a]&pins[ri[a*4 +: 4]]; rp[a]=ren[a]&pv[ro_[a*4 +: 4]]; end
     if (ren!=0) begin
       if (n!=0 & rp==0) begin
@@ -51,7 +53,7 @@ module laws #(parameter N=16) (
   always @(posedge clk) begin
     if (!rst_n) begin out<=0; oe<=0; pv<=0; on<=0; hit<=0; viol<=0; ren<=4'd0; n<=0; rl_over<=1'b0; rl<=0; ro<=0; end
     else begin
-      out<=(out&~go)|(v&go); oe<=(oe&~go)|(o&go); pv<=w&~go;
+      out<=(out&~go)|(v&go); oe<=(oe&~go)|(o&go); pv<=(w&~go)|want;
       hit<=hit|bh;
       for (k=0;k<N;k=k+1) if (on[k] & c[k]!=0 & cb[k] & L[k][34] & ((L[k][10]&up[L[k][9:6]])|(L[k][11]&dn[L[k][9:6]]))) viol[k]<=1'b1;
       ro<=ro_n; if (ren!=0) rl<=lv;
@@ -61,7 +63,7 @@ module laws #(parameter N=16) (
       if (rl_we) begin ren<=rl_en; rl<=rl_lv; ro<=rl_lv; n<=0; end
       if (pin_we) begin out<=pin_out; oe<=pin_oe; end
     end
-    pval<=v; poe<=o;
+    pval<=(v&~want)|(wval&want); poe<=(o&~want)|(woe&want);
     for (k=0;k<16;k=k+1) if (push & k==n-pop) rq[k]<=lv; else if (pop & k<15) rq[k]<=rq[(k+1)&15];
     for (k=0;k<N;k=k+1) c[k] <= (!rst_n | !on[k] | (we & wa==k)) ? 12'd0 : th[k] ? L[k][23:12]-12'd1 : c[k]!=0 ? c[k]-12'd1 : 12'd0;
     if (we) L[wa]<=wd;

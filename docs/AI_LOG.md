@@ -3,3 +3,5 @@
 - Four AI agents explored other ideas in parallel. The laws came from one of them.
 - Simon chose the competition, asked for ideas from outside it, and approved the move to laws. He writes the write-up.
 - Mistakes caught: a novelty claim withdrawn after finding SPEX and Moirai; program memory in flip-flops filled the chip and moved to SRAM; the relay always copied 4 wires, found by replaying real protocols on the RTL.
+- 30 Dec 2026, Claude Opus 5.6 (Claude Code): shortened the critical path in two steps, a one-cycle wait before the laws and swapping state banks by pointer. Found that the 16.0 ns reference could not be reproduced, and that plain abc and buffered abc differ by a third on the same RTL. Wrote a small timing analyser to cross-check abc (not in the repository).
+- The added cycle broke two checks: `invariant.py` compared decision and pin in the same cycle, and the I2C hold law (2 cycles) became automatically true. The AI changed both checks; the law is now tested at 3 cycles.

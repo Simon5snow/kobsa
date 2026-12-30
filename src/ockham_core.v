@@ -24,18 +24,21 @@ module ockham_core #(parameter K=6, G=4) (
   reg [G-1:0] en; reg [7:0] entry [0:G-1]; reg [15:0] own [0:G-1];
   reg [15:0] h [0:7]; wire [15:0] q = h[0];         // historique des broches
   wire [8*16-1:0] hf = {h[7],h[6],h[5],h[4],h[3],h[2],h[1],h[0]};
-  reg v[0:K-1], w[0:K-1], rv[0:K-1], fr[0:K-1], pfv[0:K-1]; reg [7:0] pc[0:K-1], pfa[0:K-1]; reg [76:0] rec[0:K-1], pf[0:K-1]; reg [13:0] t[0:K-1]; reg [15:0] sr[0:K-1]; reg [4:0] cnt[0:K-1]; reg [1:0] g[0:K-1];
+  reg v[0:K-1], w[0:K-1], rv[0:K-1], fr[0:K-1], pfv[0:K-1]; reg [7:0] pc[0:K-1], pfa[0:K-1]; reg [13:0] t[0:K-1]; reg [15:0] sr[0:K-1]; reg [4:0] cnt[0:K-1]; reg [1:0] g[0:K-1];
   wire [15:0] up = pins & ~q, dn = ~pins & q;
+  // Deux bancs par jeton : l'état courant et le préchargé. Les échanger retourne `cur`, sans déplacer un bit.
+  // Le mot lu en SRAM passe un cycle dans `mdr`, puis va au banc `wb` : le choix du banc, tardif, est déjà en registre.
+  reg [76:0] b0[0:K-1], b1[0:K-1], mdr; reg [K-1:0] cur, sm, wp, wb;   // sm : l'état courant est encore dans mdr
 
   // --- décision locale de chaque jeton
-  wire [K-1:0] vv, ww, fire, die, tmo, lv, solo, winq, pre_, crowd, slow, dem, pre;
-  wire [7:0] prd [0:K-1];
+  wire [K-1:0] vv, ww, fire, die, tmo, lv, solo, winq, pre_, crowd, slow, dem, pre, sb, xmv, xpf, xfa, cfa, tfa, fh;
+  wire [7:0] prd [0:K-1], xpc [0:K-1];
   wire [76:0] r [0:K-1]; wire [1:0] gg [0:K-1];
   reg [G-1:0] any, one, two;                       // occupation des groupes
-  wire [15:0] pv, pval, poe; reg [15:0] want, wval, woe, mine;
+  wire [15:0] pv; reg [15:0] want, wval, woe, mine;
   laws lw(.clk(clk),.rst_n(rst_n),.we(law_we),.wa(law_a),.wv(law_on),.wd(law_d),.pins(pins),.up(up),.dn(dn),.mine(mine),.want(want),.wval(wval),.woe(woe),
     .rl_we(rl_we),.rl_en(rl_en),.rl_in(rl_in),.rl_out(rl_out),.rl_lv(rl_lv),.rl_over(rl_over),.pin_we(pin_we),.pin_out(pin_out),.pin_oe(pin_oe),
-    .out(out),.oe(oe),.pv(pv),.pval(pval),.poe(poe),.hit(law_hit),.viol(law_viol));
+    .out(out),.oe(oe),.pv(pv),.hit(law_hit),.viol(law_viol));
   integer a;
   always @* begin any=0; one=0; two=0;
     for (a=0;a<K;a=a+1) if (v[a]) begin any[g[a]]=1'b1; if (!w[a]) begin two[g[a]]=two[g[a]]|one[g[a]]; one[g[a]]=1'b1; end end
@@ -48,7 +51,7 @@ module ockham_core #(parameter K=6, G=4) (
   end
   genvar i;
   generate for (i=0;i<K;i=i+1) begin : tk
-    wire [76:0] m = rec[i]; wire act = v[i] & rv[i]; assign r[i]=m; assign gg[i]=g[i]; assign vv[i]=v[i]; assign ww[i]=w[i];
+    wire [76:0] m = sm[i] ? mdr : cur[i] ? b1[i] : b0[i]; wire act = v[i] & rv[i]; assign r[i]=m; assign gg[i]=g[i]; assign vv[i]=v[i]; assign ww[i]=w[i];
     wire [1:0] ev=m[1:0]; wire [3:0] pa=m[5:2]; wire [1:0] qs=m[7:6]; wire [4:0] pb=m[12:8];
     wire [7:0] m0=m[20:13], m1=m[28:21]; wire [1:0] e=m[30:29]; wire ign=m[31]; wire [1:0] mode=m[33:32];
     wire pull=m[52], win=m[54];
@@ -78,6 +81,14 @@ module ockham_core #(parameter K=6, G=4) (
     for (z=0;z<8;z=z+1) begin : hh assign hb[z] = hf[z*16 + pa]; end
     for (z=0;z<7;z=z+1) begin : mm assign miss[z] = ((ev[0]&hb[z]&!hb[z+1]) | (ev[1]&!hb[z]&hb[z+1])) & t[i] > z+1; end
     assign slow[i] = act & fr[i] & (|ev ? (t[i]>8 | |miss) : (t[i]>hi & m1>1 & !inf));
+    // toutes les destinations possibles sont comparées d'avance ; la décision, tardive, ne fait que choisir
+    assign sb[i] = tmo[i] | (mode==2 & cnt[i]==0) | (mode==3 & lv[i]);
+    wire [7:0] ne = m[41:34], nx = m[49:42]; wire flh = fl & fs==i;
+    assign xpc[i] = sb[i] ? nx : ne;
+    assign xmv[i] = sb[i] ? nx!=pc[i] : ne!=pc[i];
+    assign xpf[i] = pfv[i] & (sb[i] ? nx==pfa[i] : ne==pfa[i]);
+    assign xfa[i] = sb[i] ? nx==fa : ne==fa;
+    assign cfa[i] = pc[i]==fa; assign tfa[i] = nx==fa; assign fh[i] = flh;
     assign prd[i] = mode==2 & cnt[i]==0 ? m[49:42] : m[41:34];
     assign dem[i] = v[i] & !rv[i] & !(fl & fs==i & fa==pc[i]);
     assign pre[i] = act & prd[i]!=pc[i] & !(pfv[i] & pfa[i]==prd[i]) & !(fl & fs==i & fa==prd[i]);
@@ -93,13 +104,13 @@ module ockham_core #(parameter K=6, G=4) (
 
   // --- arbitrage : victoire, effets de bord, création de jetons
   reg [K-1:0] isw, dead, okk, doo, nv, nw; reg un; reg [G-1:0] haw;
-  reg [7:0] npc[0:K-1], npfa[0:K-1]; reg [76:0] nrec[0:K-1], npf[0:K-1]; reg [K-1:0] nrv, nfr, npfv; reg [13:0] nt[0:K-1]; reg [15:0] nsr[0:K-1]; reg [4:0] ncnt[0:K-1]; reg [1:0] ng[0:K-1];
-  reg [K-1:0] avail; reg full, d, val, drvn, got, rs; reg [G-1:0] left; reg [3:0] pn; reg [2:0] op; reg [7:0] b;
+  reg [7:0] npc[0:K-1], npfa[0:K-1]; reg [K-1:0] nrv, nfr, npfv, go, mv, ncur, nsm, nwp, nwb, hfa; reg [13:0] nt[0:K-1]; reg [15:0] nsr[0:K-1]; reg [4:0] ncnt[0:K-1]; reg [1:0] ng[0:K-1];
+  reg [K-1:0] fk; reg [K:0] cn, rk [0:K-1], fl_; reg [K:0] sel; reg full, d, val, drvn, rs; reg [1:0] rg; reg [G-1:0] left; reg [3:0] pn; reg [2:0] op; reg [7:0] b;
   integer j, k, x;
   always @* begin
     haw=0; isw=0;
     for (j=0;j<K;j=j+1) if (winq[j] & !haw[gg[j]]) begin haw[gg[j]]=1'b1; isw[j]=1'b1; end
-    want=pv; wval=pval; woe=poe; un=1'b0; doo=0; tx_pop=0; rx_vld=0; rx_data=0; undecided=0;
+    want=0; wval=0; woe=0; un=1'b0; doo=0; tx_pop=0; rx_vld=0; rx_data=0; undecided=0;
     d=0; val=0; drvn=0; pn=0; op=0; b=0; dead=0; okk=0;
     for (j=0;j<K;j=j+1) begin
       dead[j] = die[j] | (haw[gg[j]] & !isw[j]);
@@ -107,10 +118,10 @@ module ockham_core #(parameter K=6, G=4) (
       okk[j]  = solo[j] | isw[j] | un;          // décidé, ou unanime
       doo[j]  = okk[j] & (!un | ld[j]);         // un seul exécute
       nv[j]=vv[j] & !dead[j]; nw[j]=ww[j] & !isw[j]; npc[j]=pc[j]; ng[j]=gg[j]; nsr[j]=sr[j]; ncnt[j]=cnt[j];
-      nrec[j]=rec[j]; npf[j]=pf[j]; npfa[j]=pfa[j]; npfv[j]=pfv[j]; nrv[j]=rv[j]; nfr[j]=1'b0;
+      npfa[j]=pfa[j]; npfv[j]=pfv[j]; nrv[j]=rv[j]; nfr[j]=1'b0;
       nt[j] = &t[j] ? t[j] : t[j]+14'd1;
-      if (nv[j] & (fire[j]|tmo[j])) nt[j]=14'd1;
-      if (nv[j] & tmo[j]) npc[j]=r[j][49:42];
+      go[j]=nv[j] & (fire[j]|tmo[j]); mv[j]=go[j] & xmv[j]; ncur[j]=cur[j]; hfa[j]=nv[j] & (go[j] ? xfa[j] : cfa[j]);
+      if (go[j]) begin nt[j]=14'd1; npc[j]=xpc[j]; end
       if (nv[j] & fire[j]) begin
         d = r[j][51] ? sr[j][0] : sr[j][15];
         for (x=0;x<2;x=x+1) begin
@@ -128,48 +139,49 @@ module ockham_core #(parameter K=6, G=4) (
           b=8'hff; if (tx_rdy[gg[j]] & okk[j]) begin tx_pop[gg[j]]=1'b1; b=tx_data[gg[j]*8 +: 8]; end
           nsr[j] = r[j][51] ? {8'h00,b} : {b,8'h00};
         end
-        npc[j]=r[j][41:34];
-        if (r[j][33:32]==2) begin if (cnt[j]!=0) ncnt[j]=cnt[j]-5'd1; else npc[j]=r[j][49:42]; end
-        if (r[j][33:32]==3 & lv[j]) npc[j]=r[j][49:42];
+        if (r[j][33:32]==2 & cnt[j]!=0) ncnt[j]=cnt[j]-5'd1;
         if (r[j][55]) ncnt[j]=r[j][60:56];
       end
-      if (nv[j] & npc[j]!=pc[j]) begin                 // entrée dans un nouvel état ; échange avec le préchargé
-        if (pfv[j] & pfa[j]==npc[j]) begin nrec[j]=pf[j]; npf[j]=rec[j]; npfa[j]=pc[j]; end
+      if (mv[j]) begin                                 // entrée dans un nouvel état ; échange avec le préchargé
+        if (xpf[j]) begin ncur[j]=!cur[j]; npfa[j]=pc[j]; end
         else nrv[j]=1'b0;
       end
     end
     // jetons créés : fourches, puis au plus un redémarrage de groupe vide
     left=0; for (j=0;j<K;j=j+1) if (nv[j] & !nw[j]) left[ng[j]]=1'b1;
-    avail=~vv; full=0; got=0; rs=0;
-    for (j=0;j<K+G;j=j+1) begin
-      got=1'b1;
-      if (j<K) got = !(vv[j%K] & !dead[j%K] & fire[j%K] & r[j%K][33:32]==1);
-      else if (en[j-K] & !any[j-K] & !rs) begin got=1'b0; rs=1'b1; end
-      for (k=0;k<K;k=k+1) if (!got & avail[k]) begin
-        got=1'b1; avail[k]=1'b0; nv[k]=1'b1; nt[k]=14'd1; nrv[k]=1'b0;
-        if (j<K) begin npc[k]=r[j%K][49:42]; nsr[k]=nsr[j%K]; ncnt[k]=ncnt[j%K]; ng[k]=gg[j%K]; nw[k]=r[j%K][75]; if (!r[j%K][75]) left[gg[j%K]]=1'b1; end
-        else begin npc[k]=entry[j-K]; nsr[k]=0; ncnt[k]=0; ng[k]=j-K; nw[k]=1'b0; left[j-K]=1'b1; end
+    // la n-ième demande reçoit la n-ième place libre ; rangs en code 1 parmi n. rk ne dépend que de l'état présent.
+    fl_=1; for (k=0;k<K;k=k+1) begin rk[k]=vv[k] ? 0 : fl_; if (!vv[k]) fl_=fl_<<1; end
+    rs=1'b0; rg=0; for (j=G-1;j>=0;j=j-1) if (en[j] & !any[j]) begin rs=1'b1; rg=j; end
+    full=0; cn=1;
+    for (j=0;j<=K;j=j+1) begin
+      if (j<K) fk[j%K]=vv[j%K] & !dead[j%K] & fire[j%K] & r[j%K][33:32]==1;
+      sel[j]= j<K ? fk[j%K] : rs;
+      for (k=0;k<K;k=k+1) if (sel[j] & |(cn & rk[k])) begin
+        nv[k]=1'b1; nt[k]=14'd1; nrv[k]=1'b0;
+        if (j<K) begin npc[k]=r[j%K][49:42]; hfa[k]=tfa[j%K]; nsr[k]=nsr[j%K]; ncnt[k]=ncnt[j%K]; ng[k]=gg[j%K]; nw[k]=r[j%K][75]; if (!r[j%K][75]) left[gg[j%K]]=1'b1; end
+        else begin npc[k]=entry[rg]; hfa[k]=entry[rg]==fa; nsr[k]=0; ncnt[k]=0; ng[k]=rg; nw[k]=1'b0; left[rg]=1'b1; end
       end
-      if (!got) full=1'b1;
+      if (sel[j]) begin for (k=0;k<=K;k=k+1) if (fl_[k] & |(cn>>k)) full=1'b1; cn=cn<<1; end
     end
     lost = one & ~left;
-    for (j=0;j<K;j=j+1) if (fl & fs==j) begin
-      if (nv[j] & npc[j]==fa) begin if (!nrv[j]) begin nrec[j]=md[76:0]; nrv[j]=1'b1; nfr[j]=1'b1; end end
-      else begin npf[j]=md[76:0]; npfa[j]=fa; npfv[j]=1'b1; end
-    end
+    for (j=0;j<K;j=j+1) begin nsm[j]=1'b0; nwp[j]=1'b0; nwb[j]=!ncur[j]; if (fh[j]) begin
+      if (hfa[j]) begin if (!nrv[j]) begin nsm[j]=1'b1; nwp[j]=1'b1; nwb[j]=ncur[j]; nrv[j]=1'b1; nfr[j]=1'b1; end end
+      else begin nwp[j]=1'b1; npfa[j]=fa; npfv[j]=1'b1; end
+    end end
   end
 
   integer n;
   always @(posedge clk) begin
     h[0]<=rst_n ? pins : 16'h0; for (n=1;n<8;n=n+1) h[n]<=rst_n ? h[n-1] : 16'h0;
-    fs<=rs_; fa<=ra;
-    if (!rst_n) begin en<=0; overflow<=0; late<=0; fl<=1'b0; for (n=0;n<K;n=n+1) begin v[n]<=1'b0; pfv[n]<=1'b0; end end
+    fs<=rs_; fa<=ra; mdr<=md[76:0]; wb<=nwb;
+    if (!rst_n) begin en<=0; overflow<=0; late<=0; fl<=1'b0; for (n=0;n<K;n=n+1) begin v[n]<=1'b0; pfv[n]<=1'b0; end cur<=0; sm<=0; wp<=0; end
     else begin
+      cur<=ncur; sm<=nsm; wp<=nwp;
       if (full) overflow<=1'b1; fl<=rq & !we; for (n=0;n<K;n=n+1) begin if (slow[n] | (crowd[n] & fire[n])) late[g[n]]<=1'b1; pfv[n]<=npfv[n]; end
       for (n=0;n<K;n=n+1) v[n] <= nv[n] & en[ng[n]];
       if (cfg_we) begin en[cfg_g]<=cfg_en; entry[cfg_g]<=cfg_entry; own[cfg_g]<=cfg_own; end
     end
-    for (n=0;n<K;n=n+1) begin w[n]<=nw[n]; pc[n]<=npc[n]; t[n]<=nt[n]; sr[n]<=nsr[n]; cnt[n]<=ncnt[n]; g[n]<=ng[n]; rec[n]<=nrec[n]; rv[n]<=nrv[n]; fr[n]<=nfr[n]; pf[n]<=npf[n]; pfa[n]<=npfa[n]; end
+    for (n=0;n<K;n=n+1) begin w[n]<=nw[n]; pc[n]<=npc[n]; t[n]<=nt[n]; sr[n]<=nsr[n]; cnt[n]<=ncnt[n]; g[n]<=ng[n]; rv[n]<=nrv[n]; fr[n]<=nfr[n]; pfa[n]<=npfa[n]; if (wp[n] & !wb[n]) b0[n]<=mdr; if (wp[n] & wb[n]) b1[n]<=mdr; end
   end
 endmodule
 

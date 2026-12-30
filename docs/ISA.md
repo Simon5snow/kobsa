@@ -7,7 +7,7 @@ A program is a set of up to 256 **states**. A **token** is one hypothesis about 
 2. **Act on agreement.** A group may request an edge, pop its TX FIFO or push its RX FIFO only when one non-watcher token is left, when all of them ask for the same action in the same cycle, or when a token fires with `win` (the program then takes responsibility for the choice). A refused action is dropped and raises `undecided`.
 3. **Nothing is missed silently.** If the program memory delays a state past an edge it was waiting for, or past its deadline, `late` is raised for that group. No free token raises `overflow`. A group that loses its last hypothesis raises `lost`; an empty enabled group restarts at its entry state.
 
-4. **The timing table has the last word.** An edge leaves only when no loaded law forbids it. Until then it stays pending, and the group's next edge waits behind it.
+4. **The timing table has the last word.** An edge leaves only when no loaded law forbids it. Until then it stays pending, and the group's next edge waits behind it. Every requested edge is pending for at least one cycle: it reaches the pin two clock edges after the decision, and a group drives at most every other cycle. An `ev` state that drives in the cycle right after another edge of its group cannot wait, and raises `late`.
 
 ## Laws
 16 rows of 35 bits. A law reads: after edge A, edge B is forbidden for `min` cycles.

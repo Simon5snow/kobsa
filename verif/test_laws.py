@@ -2,8 +2,10 @@ import sys,os,random
 sys.path[:0]=[os.path.join(os.path.dirname(__file__),'../model'),os.path.dirname(__file__)]
 from test_protocols import *;from lawcheck import check
 def put(c,T): c.law=(list(T.values())+[None]*NL)[:NL]
-def i2c(speed,stretch=0,drop=None,n=2,seed=0):
-    R=random.Random(seed);b=Bench();b.load(i2c_ctrl_law(0,1),0,[0,1]);T=i2c_table(0,1,speed);put(b.c,{k:v for k,v in T.items() if k!=drop});e=Eeprom(stretch=stretch);x=e.mem[0x10:0x12]
+def i2c(speed,stretch=0,drop=None,n=2,seed=0,hold=None):
+    R=random.Random(seed);b=Bench();b.load(i2c_ctrl_law(0,1),0,[0,1]);T=i2c_table(0,1,speed)
+    if hold: T['tHD;DAT']=law((0,FALL),(1,ANY),hold)
+    put(b.c,{k:v for k,v in T.items() if k!=drop});e=Eeprom(stretch=stretch);x=e.mem[0x10:0x12]
     d=[R.randrange(256) for _ in range(n)];W=lambda v:[WRITE,v]
     b.tx[0]=[START]+W(0xa0)+W(0x10)+[START]+W(0xa1)+[READ,0,READ,128,STOP]+[START]+W(0xa0)+W(0x20)+sum((W(v) for v in d),[])+[STOP]
     lo=(0,0);tr=[];me=[];idle=0
@@ -17,9 +19,10 @@ def test_i2c_three_speeds_one_program():
         for st in(0,500):
             g,v,per,_=i2c(sp,st);print(sp,st,'kHz max',round(60000/per),v);assert g and not v and per>=60000/kh,(sp,st,g,v,per)
 def test_every_i2c_law_matters():
-    s=[]
+    # le moteur espace déjà de 2 cycles les fronts d'un groupe : tHD;DAT (2 cycles) n'est mise à l'épreuve qu'à 3
+    s=[];g,v,_,_=i2c('fast',hold=3);assert g and not v,v
     for n in i2c_table(0,1):
-        g,v,_,_=i2c('fast',0,n)
+        g,v,_,_=i2c('fast',0,n,hold=3)
         if n not in v: s.append(n)
     print('lois non exercées:',s);assert set(s)<=SLACK
 SLACK={'tSU;DAT'}   # couverte par tLOW à toutes les vitesses standard

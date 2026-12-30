@@ -15,7 +15,15 @@ Protocol emulator you program with the datasheet's timing table. Programs say wh
 
 ## Status, 29 December 2026
 - Proof done with 4 laws. With 16 it did not finish in 5 minutes.
-- 35 of 38 injected bugs caught by `mutants.py`. Survivors: `one & ~left & ~haw` changes nothing; `r1=r0` is rejected by the proof; `rl_over` still needs a test there.
-- Area after synthesis, IHP typical corner, no layout: 0.398 mm2 of cells (35.6k) plus about 0.138 mm2 of SRAM.
-- Logic delay 16.0 ns before wires: 60 MHz will not close as it is.
+- 43 of 48 injected bugs caught by `mutants.py` (30 programs each). Survivors: `one & ~left & ~haw` changes nothing; `r1=r0` is rejected by the proof; the two `hfa[k]` ones need more programs (120) or programs full of forks; the `rl_over` one edits the reset line, so it injects nothing and must be rewritten.
+- Speed and area after synthesis, 30 December 2026. IHP typical corner, no wires, no layout, yosys 0.72. Clock-to-Q, setup and 3.3 ns of SRAM access are counted.
+
+| | before | after |
+|---|---|---|
+| plain `abc -liberty` | 18.0 ns, 0.379 mm2 | 11.8 ns, 0.387 mm2 |
+| abc with buffers, sizing and the PDK's excluded cells | 12.2 ns, 0.389 mm2 | 8.4 ns, 0.396 mm2 |
+
+- The earlier figures (16.0 ns, 0.398 mm2, 35.6k cells) could not be reproduced. The recipe moves the result more than most RTL changes: always compare with the same one. abc noise is about 7%: deleting an unused register moved 11.0 ns to 11.8 ns.
+- Cost: one cycle from decision to pin. SPI at 60 MHz, target and time-programmed controller, drops from 10 to 7.5 MHz.
+- SRAM macros add about 0.138 mm2.
 - Missing: host port, FIFOs, CRC, bit stuffing, Tiny Tapeout top level, layout, FPGA.
