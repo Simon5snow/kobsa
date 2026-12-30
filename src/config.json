@@ -31,6 +31,9 @@
   "//": "https://tinytapeout.com/faq/#how-can-i-map-an-additional-external-clock-to-one-of-the-gpios",
   "CLOCK_PORT": "clk",
 
+  "//": "The default strategy (DELAY 4) buffers for speed: 0.58 mm2 of cells and 90 % routing demand, detailed routing fails.",
+  "SYNTH_STRATEGY": "AREA 0",
+
   "//": "======== IHP SRAM macros (256x64 and 256x16) ========",
 
   "//": "Insert the Project.ExtendPowerStripes step (librelane_plugin_sram_pdn.py) after the PDN generator.",
