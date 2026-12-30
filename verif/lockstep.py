@@ -27,7 +27,7 @@ def run(recs,cfg,stim,rtl=H+'/../src/ockham_core.v',tmp='/tmp/lk',extra=(),laws=
     wr=lambda f,l:open(tmp+'/'+f,'w').write('\n'.join('%x'%x for x in l))
     wr('prog.hex',[encode(r) for r in recs+[IDLE]*(NS-len(recs))]);wr('cfg.hex',[(1<<24|x[1]<<8|x[0]) if x else 0 for x in cfg]);wr('law.hex',[(1<<35|enc_law(l)) if l else 0 for l in c.law]);wr('rl.hex',[((1<<len(rl[0]))-1)<<36|rl[2]<<32|sum(p<<4*i for i,p in enumerate((list(rl[1])+[0]*4)[:4]))<<16|sum(p<<4*i for i,p in enumerate((list(rl[0])+[0]*4)[:4])) if rl else 0]);wr('stim.hex',S);wr('exp.hex',E)
     n=len(S);open(tmp+'/tb.v','w').write(TB%(n-1,n-1,*pin0,n))
-    subprocess.run(['iverilog','-g2012','-o','t',*extra,rtl,os.path.join(os.path.dirname(rtl) if os.path.exists(os.path.dirname(rtl)+'/laws.v') else H+'/../src','laws.v'),'tb.v'],cwd=tmp,check=True,stderr=subprocess.DEVNULL)
+    subprocess.run(['iverilog','-g2012','-o','t',*extra,rtl,os.path.join(os.path.dirname(rtl) if os.path.exists(os.path.dirname(rtl)+'/laws.v') else H+'/../src','laws.v'),H+'/prog_ram.v','tb.v'],cwd=tmp,check=True,stderr=subprocess.DEVNULL)
     r=subprocess.run(['vvp','t'],cwd=tmp,capture_output=True,text=True).stdout
     return int(r.split('RESULT ')[1].split()[0]),r,c
 def rnd(R,n=1500):

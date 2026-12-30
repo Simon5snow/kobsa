@@ -185,9 +185,4 @@ module ockham_core #(parameter K=6, G=4) (
   end
 endmodule
 
-// Modèle comportemental. En silicium : macros SRAM IHP 256x64 et 256x16, même latence (1 cycle).
-module prog_ram(input wire clk, ce, we, input wire [7:0] a, input wire [79:0] d, output reg [79:0] q);
-  reg [79:0] mem[0:255];
-  always @(posedge clk) if (ce) begin if (we) mem[a]<=d; else q<=mem[a]; end
-endmodule
 `default_nettype wire
