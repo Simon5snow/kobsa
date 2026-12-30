@@ -25,5 +25,16 @@ Protocol emulator you program with the datasheet's timing table. Programs say wh
 
 - The earlier figures (16.0 ns, 0.398 mm2, 35.6k cells) could not be reproduced. The recipe moves the result more than most RTL changes: always compare with the same one. abc noise is about 7%: deleting an unused register moved 11.0 ns to 11.8 ns.
 - Cost: one cycle from decision to pin. SPI at 60 MHz, target and time-programmed controller, drops from 10 to 7.5 MHz.
-- SRAM macros add about 0.138 mm2.
-- Missing: host port, FIFOs, CRC, bit stuffing, Tiny Tapeout top level, layout, FPGA.
+- SRAM macros: 0.121 mm2.
+- First layout, 30 December 2026, LibreLane 3.1.0, minimal top level, 50 MHz, `AREA 0`, hold margin 0. Routed with 0 errors, 0 antenna violations, LVS matches. Precheck and gate-level simulation not run yet.
+
+| extracted wires | setup slack at 20 ns | highest clock | worst hold |
+|---|---|---|---|
+| fast, 1.32 V, -40 C | +7.2 ns | 78 MHz | **-0.06 ns, 12 violations** |
+| typical, 1.20 V, 25 C | +0.3 ns | 51 MHz | +0.08 ns |
+| slow, 1.08 V, 125 C | **-11.7 ns** | 32 MHz | +0.30 ns |
+
+- Cells: 0.501 mm2 with buffers, clock tree and hold cells. Utilisation 51%, routing demand 69%. The default strategy (`DELAY 4`) needs 90% and fails in detailed routing.
+- Timing repair assumed wires half as heavy as the routed ones (0.097 against 0.190 fF/um). `LAYERS_RC` in `src/config.json` now holds the measured value; a full layout with it has not finished yet.
+- The IR drop report is off: it rejects the official SRAM example too. LVS is the only check that the macros are powered.
+- Missing: host port, FIFOs, CRC, bit stuffing, final Tiny Tapeout top level, FPGA.

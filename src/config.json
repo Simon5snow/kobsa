@@ -20,7 +20,7 @@
   "CLOCK_PERIOD": 20,
 
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
-  "PL_RESIZER_HOLD_SLACK_MARGIN": 0,
+  "PL_RESIZER_HOLD_SLACK_MARGIN": 0.05,
   "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.05,
 
   "//": "RUN_LINTER, LINTER_INCLUDE_PDK_MODELS - Disabling the linter is not recommended!",
@@ -33,6 +33,21 @@
 
   "//": "The default strategy (DELAY 4) buffers for speed: 0.58 mm2 of cells and 90 % routing demand, detailed routing fails.",
   "SYNTH_STRATEGY": "AREA 0",
+
+  "//": "Wire load measured on our first routed layout: 0.19 fF/um. The PDK default is 0.097, so timing repair stopped too early.",
+  "LAYERS_RC": {
+    "*": {
+      "Metal2": {"res": 5.15e-4, "cap": 1.9e-4},
+      "Metal3": {"res": 5.15e-4, "cap": 1.9e-4},
+      "Metal4": {"res": 5.15e-4, "cap": 1.9e-4}
+    }
+  },
+  "SIGNAL_WIRE_RC_LAYERS": ["Metal2", "Metal3"],
+  "CLOCK_WIRE_RC_LAYERS": ["Metal2", "Metal3"],
+
+  "//": "LibreLane 3.1.0 stops here with PSM-0069, on the official SRAM example too: the stripes cross an obstruction of the macro's LEF",
+  "//": "where its GDS has no Metal4. Power is checked by LVS instead: always look at its result.",
+  "RUN_IRDROP_REPORT": 0,
 
   "//": "======== IHP SRAM macros (256x64 and 256x16) ========",
 

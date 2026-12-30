@@ -20,8 +20,8 @@ The SPI timing repair is a bonus; the relay is the first block to remove if area
 Based on the official template, https://github.com/TinyTapeout/ttihp-verilog-template (main, commit 3b87b05, targets CMOS5L). Keep its structure: the actions depend on it.
 - `info.yaml`, `src/`, `test/` (cocotb, run by the actions on RTL and on gates), `docs/info.md`, `.github/workflows/`: Tiny Tapeout.
 - `model/`, `verif/`, `formal/`: ours. `verif/` checks the engine against the model; `test/` must check the whole chip through its pins.
-- `src/project.v` is still the template's adder, a placeholder to see the actions pass. `ockham_core.v` and `laws.v` are in `src/` but not yet listed in `info.yaml` or `test/Makefile`: add them with the real top level.
-- In `ockham_core.v`, `prog_ram` is a behavioural model: for the GDS it becomes a wrapper around IHP SRAM macros. Copy the power step, `pdn_cfg.tcl` and `src/config.json` macro settings from ttihp-cmos5l-sram-example.
+- `src/project.v` is a minimal top level for the first layouts (serial loader, one-byte buffers): the real host port and FIFOs replace it.
+- `src/prog_ram.v` wraps the IHP macros; `verif/prog_ram.v` is the behavioural model used by `lockstep.py` and `replay.py`.
 - `docs/info.md` must be filled in before submission.
 
 ## State
