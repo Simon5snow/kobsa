@@ -144,6 +144,11 @@
   "PDN_VSPACING": 3.52,
   "PDN_VOFFSET": 6.15,
 
+  "//": "Resize again after global routing, once the detours are known (slow corner estimate: -5.7 to 0.0 ns, +1 % area).",
+  "RUN_POST_GRT_DESIGN_REPAIR": true,
+  "GRT_DESIGN_REPAIR_MAX_SLEW_PCT": 25,
+  "RUN_POST_GRT_RESIZER_TIMING": true,
+
   "//": "Clock",
   "RUN_CTS": 1,
 
